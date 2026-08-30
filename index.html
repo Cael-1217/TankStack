@@ -584,12 +584,14 @@
     const runner = Runner.create();
 
     const platformH = 24;
-    const platformY = 600; // 上移后的平台位置
+    const platformY = 600; // 平台上移
 
+    // 缩短平台宽度，不再有左右墙，坦克可以从两侧掉落
+    const platformWidth = WORLD_W - 200; // 两侧各留100空隙
     const platform = Bodies.rectangle(
         WORLD_W / 2,
         platformY,
-        WORLD_W - 40,
+        platformWidth,
         platformH,
         {
             isStatic: true,
@@ -599,31 +601,25 @@
         }
     );
 
-    const leftWall = Bodies.rectangle(
-        -20, 3000, 40, 6000,
-        { isStatic: true, label: "wall" }
-    );
-
-    const rightWall = Bodies.rectangle(
-        WORLD_W + 20, 3000, 40, 6000,
-        { isStatic: true, label: "wall" }
-    );
-
-    World.add(world, [platform, leftWall, rightWall]);
+    // 移除左右墙（注释掉即可）
+    // const leftWall = Bodies.rectangle(-20, 3000, 40, 6000, { isStatic: true, label: "wall" });
+    // const rightWall = Bodies.rectangle(WORLD_W + 20, 3000, 40, 6000, { isStatic: true, label: "wall" });
+    // World.add(world, [platform, leftWall, rightWall]);
+    World.add(world, [platform]);
 
     /* =========================================================
        坦克配置
     ========================================================= */
     const tankTypes = [
-        { name: "LS120", imageSrc: "tank7.PNG", displayWidth: 120, displayHeight: 36.8 },
+        { name: "LS120", imageSrc: "tank7.PNG", displayWidth: 125, displayHeight: 35 },
         { name: "VPZ57", imageSrc: "tank1.PNG", displayWidth: 140, displayHeight: 59 },
-        { name: "SPHT", imageSrc: "tank6.PNG", displayWidth: 100, displayHeight: 85 },
+        { name: "SPHT", imageSrc: "tank6.PNG", displayWidth: 120, displayHeight: 85 },
         { name: "SWZ", imageSrc: "tank4.PNG", displayWidth: 140, displayHeight: 45 },
         { name: "BZ79", imageSrc: "tank5.PNG", displayWidth: 160, displayHeight: 40 },
-        { name: "CS67", imageSrc: "tank3.PNG", displayWidth: 150, displayHeight: 44 },
-        { name: "71T", imageSrc: "tank0.PNG", displayWidth: 140, displayHeight: 52 },
+        { name: "CS67", imageSrc: "tank3.PNG", displayWidth: 160, displayHeight: 44 },
+        { name: "71T", imageSrc: "tank0.PNG", displayWidth: 160, displayHeight: 52 },
         { name: "-7", imageSrc: "tank8.PNG", displayWidth: 150, displayHeight: 48 },
-        { name: "E4", imageSrc: "tank2.PNG", displayWidth: 130, displayHeight: 73 },
+        { name: "E4", imageSrc: "tank2.PNG", displayWidth: 160, displayHeight: 73 },
     ];
 
     const tankImages = {};
@@ -769,7 +765,7 @@
     let spawnTimer = null;
     let stabilityTimer = null;
     let waitingForNext = false;
-    let resetPending = false; // 防止重复重置
+    let resetPending = false;
 
     document.getElementById("heightDisplay").textContent = Math.floor(record);
     document.getElementById("startRecord").textContent = Math.floor(record);
@@ -813,7 +809,7 @@
         const centroid = tankCentroids[typeIndex] || { x: 0, y: 0 };
 
         const highest = getHighestTopY(false);
-        let spawnY = highest - type.displayHeight - 170; // 增加间隙
+        let spawnY = highest - type.displayHeight - 170;
         spawnY = Math.min(spawnY, platformY - 260);
 
         const spawnX = WORLD_W / 2 + (Math.random() - .5) * WORLD_W * .45;
@@ -896,7 +892,8 @@
         const speed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
         const angular = Math.abs(currentTank.angularVelocity);
 
-        if(speed < .055 && angular < .012){
+        // 放宽阈值，让坦克更容易判定为稳定
+        if(speed < 0.08 && angular < 0.02){
             if(!stabilityTimer){
                 stabilityTimer = setTimeout(() => {
                     stabilityTimer = null;
@@ -905,8 +902,8 @@
                     const stillSpeed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
                     const stillAngular = Math.abs(currentTank.angularVelocity);
 
-                    if(stillSpeed < .07 && stillAngular < .015){
-                        // 出界检查
+                    if(stillSpeed < 0.1 && stillAngular < 0.025){
+                        // 出界检查：掉出屏幕底部或左右很远
                         if(currentTank.position.y > platformY + 500 ||
                            currentTank.position.x < -300 ||
                            currentTank.position.x > WORLD_W + 300){
@@ -914,18 +911,22 @@
                             return;
                         }
 
-                        if(hasContact(currentTank)){
+                        // 不再强制检查接触，直接锁定。
+                        // 如果坦克悬空且速度极低，可能是卡在边缘，直接结束游戏。
+                        // 这里判断是否有接触是为了区分真正悬空和稳定堆叠，但接触检测有时不可靠，所以采用更简单的方式：
+                        // 如果坦克没有接触任何物体且静止，说明可能悬空，结束游戏；否则锁定。
+                        if (hasContact(currentTank)) {
                             lockCurrentTank();
                         } else {
-                            // 如果悬空且静止，尝试微调或结束
-                            if(Math.random() < 0.5){
-                                Body.setVelocity(currentTank, { x: (Math.random()-0.5)*0.5, y: -1 });
+                            // 尝试微调位置，如果还不行则结束
+                            if (Math.random() < 0.3) {
+                                Body.setVelocity(currentTank, { x: (Math.random()-0.5)*0.3, y: -0.5 });
                             } else {
                                 endGame();
                             }
                         }
                     }
-                }, 220);
+                }, 250);
             }
         } else {
             if(stabilityTimer){
@@ -1044,7 +1045,7 @@
     }
 
     function restartGame(){
-        if(resetPending) return; // 防止重复
+        if(resetPending) return;
         resetPending = true;
         startGame();
     }
@@ -1271,9 +1272,9 @@
        绘制
     ========================================================= */
     function drawPlatform(){
-        const x = 20;
+        const x = (WORLD_W - platformWidth) / 2; // 居中绘制
         const y = platformY - platformH / 2 + cameraY;
-        const w = WORLD_W - 40;
+        const w = platformWidth;
         const h = platformH;
         const sx = x * scale;
         const yScale = window.innerHeight / VIEW_H;
