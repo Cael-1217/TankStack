@@ -1,538 +1,1280 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Tank Stack 坦克堆叠</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            background: #1a1a2e;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            font-family: 'Arial', sans-serif;
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-user-select: none;
             user-select: none;
-            -webkit-tap-highlight-color: transparent;
-            touch-action: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
             overflow: hidden;
+            background: #F79A79;
+            font-family: Arial, Helvetica, sans-serif;
         }
-        .game-container {
-            background: #87CEEB;
-            border-radius: 16px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            padding: 10px;
-        }
-        canvas {
-            display: block;
-            border-radius: 8px;
-            background: #87CEEB;
+
+        body {
+            position: fixed;
+            inset: 0;
             touch-action: none;
-            cursor: pointer;
         }
-        .ui {
+
+        #game {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #F79A79;
+        }
+
+        canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        /* 顶部按钮 */
+        .top-btn {
+            position: absolute;
+            top: max(24px, env(safe-area-inset-top));
+            width: 76px;
+            height: 76px;
+            border: 0;
+            border-radius: 50%;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            box-shadow: none;
+            color: #C878A0;
+            font-size: 52px;
+            font-weight: 300;
+            line-height: 1;
+            padding: 0;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #pauseBtn { left: 22px; }
+        #restartBtn { right: 22px; }
+
+        #pauseBtn .pause-icon {
+            width: 30px;
+            height: 30px;
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            width: 100%;
-            margin-top: 10px;
-            color: #333;
-            font-weight: bold;
-            padding: 0 5px;
-            flex-wrap: wrap;
-            gap: 5px;
         }
-        button {
-            background: #e94560;
-            border: none;
-            color: white;
-            padding: 8px 18px;
-            border-radius: 20px;
-            font-size: 15px;
-            cursor: pointer;
-            transition: 0.2s;
-            font-weight: bold;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+
+        #pauseBtn .pause-icon span {
+            display: block;
+            width: 10px;
+            height: 100%;
+            background: #C878A0;
+            border-radius: 4px;
         }
-        button:hover { background: #ff6b81; transform: scale(1.05); }
-        button:active { transform: scale(0.95); }
-        .game-over {
+
+        #restartBtn .restart-icon {
+            width: 42px;
+            height: 42px;
+            border: 8px solid #C878A0;
+            border-left-color: transparent;
+            border-radius: 50%;
+            position: relative;
+        }
+
+        #restartBtn .restart-icon:after {
+            content: "";
             position: absolute;
-            top: 50%;
+            left: -11px;
+            top: 8px;
+            width: 0;
+            height: 0;
+            border-top: 9px solid transparent;
+            border-bottom: 9px solid transparent;
+            border-right: 14px solid #C878A0;
+            transform: rotate(-20deg);
+        }
+
+        /* 高度 */
+        #score {
+            position: absolute;
+            top: max(30px, env(safe-area-inset-top));
             left: 50%;
-            transform: translate(-50%, -50%);
+            transform: translateX(-50%);
+            z-index: 18;
             color: #fff;
-            font-size: 28px;
-            font-weight: bold;
-            background: rgba(0,0,0,0.7);
-            padding: 20px 30px;
-            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 800;
+            text-shadow: 0 2px 3px rgba(0, 0, 0, .12);
+            opacity: .95;
+        }
+
+        /* 掉落按钮 */
+        #dropBtn {
+            position: absolute;
+            left: 50%;
+            bottom: max(42px, calc(env(safe-area-inset-bottom) + 24px));
+            transform: translateX(-50%);
+            width: min(350px, 72vw);
+            height: 82px;
+            border: 0;
+            border-radius: 20px;
+            background: #D85B50;
+            color: #fff;
+            font-size: 38px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            box-shadow: 0 8px 0 #B94D46;
+            z-index: 20;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #dropBtn:active {
+            transform: translate(-50%, 6px);
+            box-shadow: 0 2px 0 #B94D46;
+        }
+
+        #dropBtn.disabled {
+            opacity: .45;
+        }
+
+        /* 暂停层、结束层等 */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 40;
+            background: rgba(0, 0, 0, .28);
             display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .panel {
+            width: min(330px, 78vw);
+            border-radius: 28px;
+            background: #fff;
+            padding: 30px 24px;
             text-align: center;
+            color: #555;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, .2);
+        }
+
+        .panel h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            color: #555;
+        }
+
+        .panel p {
+            font-size: 17px;
+            margin-bottom: 22px;
+        }
+
+        .panel button {
+            width: 100%;
+            height: 56px;
+            border: 0;
+            border-radius: 16px;
+            background: #D85B50;
+            color: #fff;
+            font-size: 20px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        /* 开始层 */
+        #startScreen {
+            display: flex;
+        }
+
+        #startScreen .panel {
+            background: rgba(255, 255, 255, .96);
+        }
+
+        #startBtn {
+            width: 100%;
+            height: 62px;
+            border: 0;
+            border-radius: 18px;
+            background: #D85B50;
+            color: #fff;
+            font-size: 25px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
+        .record-info {
+            margin: 12px 0 20px;
+            font-size: 16px;
+            color: #666;
+        }
+
+        .record-info b {
+            color: #D85B50;
+            font-size: 20px;
+        }
+
+        /* 游戏结束层 */
+        #gameOverScreen {
+            display: none;
+        }
+
+        .final-height {
+            font-size: 19px;
+            margin-bottom: 20px;
+        }
+
+        .small-note {
+            font-size: 14px;
+            opacity: .7;
+            margin-top: 14px;
+        }
+
+        /* 底部版本号 */
+        #version {
+            position: absolute;
+            bottom: 10px;
+            right: 15px;
+            font-size: 12px;
+            color: rgba(0, 0, 0, .4);
+            z-index: 30;
+        }
+
+        /* 左下角坦克探头 */
+        #tankPeek {
+            position: absolute;
+            left: -10px;
+            bottom: 0;
+            width: 130px;
+            height: 110px;
+            z-index: 25;
             pointer-events: none;
-            z-index: 10;
+            transition: left 0.3s ease;
+        }
+
+        #tankPeek img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transform: rotate(-8deg);
+        }
+
+        #peekBubble {
+            position: absolute;
+            left: 100px;
+            bottom: 40px;
+            background: #fff;
+            border-radius: 16px;
+            padding: 12px 18px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+            font-size: 16px;
+            font-weight: bold;
+            white-space: nowrap;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            transform: scale(0.8);
+            opacity: 0;
+            transform-origin: left bottom;
+        }
+
+        #peekBubble.show {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        #peekBubble .diff-up {
+            color: #2ecc71;
+        }
+
+        #peekBubble .diff-down {
+            color: #e74c3c;
+        }
+
+        @media (max-width: 500px) {
+            .top-btn {
+                width: 64px;
+                height: 64px;
+                top: max(18px, env(safe-area-inset-top));
+            }
+
+            #pauseBtn { left: 18px; }
+            #restartBtn { right: 18px; }
+
+            #pauseBtn .pause-icon {
+                width: 24px;
+                height: 24px;
+            }
+
+            #pauseBtn .pause-icon span {
+                width: 8px;
+            }
+
+            #restartBtn .restart-icon {
+                width: 37px;
+                height: 37px;
+                border-width: 7px;
+            }
+
+            #dropBtn {
+                height: 72px;
+                font-size: 32px;
+                border-radius: 18px;
+                bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
+            }
+
+            #score {
+                font-size: 15px;
+            }
+
+            #tankPeek {
+                width: 100px;
+                height: 85px;
+            }
+
+            #peekBubble {
+                left: 80px;
+                bottom: 30px;
+                font-size: 14px;
+                padding: 8px 12px;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="game-container">
-        <canvas id="gameCanvas" width="800" height="600"></canvas>
-        <div class="ui">
-            <div>当前高度: <span id="heightDisplay">0</span> px</div>
-            <div>🏆 纪录: <span id="recordDisplay">0</span> px</div>
-            <button id="resetBtn">重新开始</button>
-        </div>
-        <div class="game-over" id="gameOverDiv">
-            💥 游戏结束<br>
-            <span style="font-size:20px;">最终高度: <span id="finalHeight">0</span> px</span>
+<div id="game">
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="score">
+        高度 <span id="heightDisplay">0</span> px
+    </div>
+
+    <!-- 左上角：暂停 -->
+    <button class="top-btn" id="pauseBtn" aria-label="暂停">
+        <span class="pause-icon">
+            <span></span><span></span>
+        </span>
+    </button>
+
+    <!-- 右上角：重新开始 -->
+    <button class="top-btn" id="restartBtn" aria-label="重新开始">
+        <span class="restart-icon"></span>
+    </button>
+
+    <!-- 掉落按钮 -->
+    <button id="dropBtn">DROP</button>
+
+    <!-- 左下角坦克探头（初始隐藏，游戏结束时出现） -->
+    <div id="tankPeek" style="left: -130px;">
+        <img src="XMZ.PNG" alt="坦克探头" />
+        <div id="peekBubble">
+            <span id="peekText"></span>
         </div>
     </div>
 
-    <!-- Matter.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
-    <script>
-        (function() {
-            // ========== 基础设置 ==========
-            const canvas = document.getElementById('gameCanvas');
-            const ctx = canvas.getContext('2d');
-            const W = canvas.width, H = canvas.height;
-            const { Engine, World, Bodies, Body, Events, Runner } = Matter;
+    <!-- 版本号 -->
+    <div id="version">v1.0.0</div>
 
-            // 物理引擎
-            const engine = Engine.create();
-            const world = engine.world;
-            engine.gravity.y = 1.5;
+    <!-- 开始 -->
+    <div class="overlay" id="startScreen">
+        <div class="panel">
+            <h1>Tank Stack</h1>
+            <p>拖动坦克调整位置<br>点击坦克旋转<br>按下 DROP 后坦克才会掉落</p>
+            <div class="record-info">
+                🏆 历史最高：<b id="startRecord">0</b> px
+            </div>
+            <button id="startBtn">开始游戏</button>
+        </div>
+    </div>
 
-            // 灰色平台
-            const platform = Bodies.rectangle(W/2, H - 50, W, 100, {
-                isStatic: true,
-                friction: 0.8,
-                restitution: 0.1,
-                render: { fillStyle: '#808080' }
-            });
-            World.add(world, platform);
+    <!-- 暂停 -->
+    <div class="overlay" id="pauseScreen">
+        <div class="panel">
+            <h1>游戏暂停</h1>
+            <p>点击下面按钮继续</p>
+            <button id="resumeBtn">继续游戏</button>
+        </div>
+    </div>
 
-            // 边界墙
-            const leftWall = Bodies.rectangle(-20, H/2, 40, H*2, { isStatic: true });
-            const rightWall = Bodies.rectangle(W+20, H/2, 40, H*2, { isStatic: true });
-            World.add(world, [leftWall, rightWall]);
+    <!-- 游戏结束 -->
+    <div class="overlay" id="gameOverScreen">
+        <div class="panel">
+            <h1>游戏结束</h1>
+            <div class="final-height">
+                最终高度：<b id="finalHeight">0</b> px
+            </div>
+            <button id="againBtn">重新开始</button>
+            <div class="small-note">点击右上角 ↻ 也可以重新开始</div>
+        </div>
+    </div>
+</div>
 
-            // ========== 坦克类型配置 ==========
-            const tankTypes = [
-                { name: 'T-34', imageSrc: 'tank1.png', displayWidth: 70, displayHeight: 45 },
-                { name: 'Sherman', imageSrc: 'tank2.png', displayWidth: 65, displayHeight: 40 },
-                { name: 'Tiger', imageSrc: 'tank3.png', displayWidth: 80, displayHeight: 50 }
-                // 可添加更多坦克，图片放在同目录
-            ];
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
 
-            // 存储加载的图片、凸包、质心
-            const tankImages = {};
-            const tankHulls = {};
-            const tankCentroids = {};
-            let imagesLoaded = 0;
+<script>
+(() => {
+    "use strict";
 
-            // ========== 凸包与质心计算 ==========
-            function convexHull(points) {
-                points = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
-                if (points.length < 3) return points;
-                const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-                const lower = [];
-                for (const p of points) {
-                    while (lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], p) <= 0) {
-                        lower.pop();
-                    }
-                    lower.push(p);
-                }
-                const upper = [];
-                for (const p of points.reverse()) {
-                    while (upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], p) <= 0) {
-                        upper.pop();
-                    }
-                    upper.push(p);
-                }
-                return lower.slice(0, -1).concat(upper.slice(0, -1));
+    /* =========================================================
+       音效系统（Web Audio API）
+    ========================================================= */
+    let audioCtx = null;
+
+    function ensureAudio() {
+        if (!audioCtx) {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (e) {
+                console.warn("Web Audio API not supported");
+                return;
             }
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
 
-            // 从图片提取缩放后的凸包和像素质心
-            function getScaledHullAndCentroidFromImage(img, targetW, targetH, maxPoints = 12) {
-                const tempCanvas = document.createElement('canvas');
-                tempCanvas.width = img.width;
-                tempCanvas.height = img.height;
-                const tempCtx = tempCanvas.getContext('2d');
-                tempCtx.drawImage(img, 0, 0);
-                const imageData = tempCtx.getImageData(0, 0, img.width, img.height);
-                const data = imageData.data;
+    function playTone(freq, duration, type = 'sine', volume = 0.15) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
 
-                const scaleX = targetW / img.width;
-                const scaleY = targetH / img.height;
+    function playClick() {
+        ensureAudio();
+        playTone(800, 0.08, 'triangle', 0.2);
+    }
 
-                const points = [];
-                let sumX = 0, sumY = 0, count = 0;
+    function playDrop() {
+        ensureAudio();
+        playTone(300, 0.15, 'sawtooth', 0.12);
+        setTimeout(() => playTone(200, 0.1, 'sine', 0.1), 80);
+    }
 
-                const step = 2; // 采样步长
-                for (let y = 0; y < img.height; y += step) {
-                    for (let x = 0; x < img.width; x += step) {
-                        const alpha = data[(y * img.width + x) * 4 + 3];
-                        if (alpha > 128) {
-                            const px = (x - img.width / 2) * scaleX;
-                            const py = (y - img.height / 2) * scaleY;
-                            points.push({ x: px, y: py });
-                            sumX += px;
-                            sumY += py;
-                            count++;
+    function playLand() {
+        ensureAudio();
+        playTone(150, 0.2, 'square', 0.08);
+        playTone(100, 0.3, 'sine', 0.12);
+    }
+
+    function playGameOver() {
+        ensureAudio();
+        playTone(500, 0.2, 'sine', 0.15);
+        setTimeout(() => playTone(300, 0.3, 'sine', 0.15), 200);
+        setTimeout(() => playTone(200, 0.5, 'sine', 0.15), 400);
+    }
+
+    function playStart() {
+        ensureAudio();
+        playTone(600, 0.12, 'triangle', 0.2);
+        setTimeout(() => playTone(900, 0.15, 'triangle', 0.2), 120);
+    }
+
+    /* =========================================================
+       基础
+    ========================================================= */
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const {
+        Engine,
+        World,
+        Bodies,
+        Body,
+        Composite,
+        Runner,
+        Collision,
+        Events
+    } = Matter;
+
+    const BG = "#F79A79";
+    const PLATFORM_COLOR = "#91B91D";
+    const PLATFORM_DARK = "#6D8018";
+    const PLATFORM_BORDER = "#222";
+
+    const WORLD_W = 800;
+
+    let VIEW_W = 800;
+    let VIEW_H = 1200;
+    let scale = 1;
+
+    function resizeCanvas(){
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        VIEW_W = Math.max(320, Math.min(900, window.innerWidth));
+        VIEW_H = Math.max(500, window.innerHeight);
+
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        canvas.style.width = window.innerWidth + "px";
+        canvas.style.height = window.innerHeight + "px";
+
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+
+        scale = window.innerWidth / WORLD_W;
+    }
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    /* =========================================================
+       Matter.js
+    ========================================================= */
+    const engine = Engine.create({
+        enableSleeping: true
+    });
+
+    const world = engine.world;
+    engine.gravity.y = 1.15;
+    engine.gravity.x = 0;
+
+    const runner = Runner.create();
+
+    const platformH = 24;
+    const platformY = 700;
+
+    const platform = Bodies.rectangle(
+        WORLD_W / 2,
+        platformY,
+        WORLD_W - 40,
+        platformH,
+        {
+            isStatic: true,
+            friction: .9,
+            restitution: .04,
+            label: "platform"
+        }
+    );
+
+    const leftWall = Bodies.rectangle(
+        -20, 3000, 40, 6000,
+        { isStatic: true, label: "wall" }
+    );
+
+    const rightWall = Bodies.rectangle(
+        WORLD_W + 20, 3000, 40, 6000,
+        { isStatic: true, label: "wall" }
+    );
+
+    World.add(world, [platform, leftWall, rightWall]);
+
+    /* =========================================================
+       坦克配置
+    ========================================================= */
+    const tankTypes = [
+        { name: "LS120", imageSrc: "tank7.PNG", displayWidth: 120, displayHeight: 36.8 },
+        { name: "VPZ57", imageSrc: "tank1.PNG", displayWidth: 140, displayHeight: 59 },
+        { name: "SPHT", imageSrc: "tank6.PNG", displayWidth: 100, displayHeight: 85 },
+        { name: "SWZ", imageSrc: "tank4.PNG", displayWidth: 140, displayHeight: 45 },
+        { name: "BZ79", imageSrc: "tank5.PNG", displayWidth: 160, displayHeight: 40 },
+        { name: "CS67", imageSrc: "tank3.PNG", displayWidth: 150, displayHeight: 44 },
+        { name: "71T", imageSrc: "tank0.PNG", displayWidth: 140, displayHeight: 52 },
+        { name: "-7", imageSrc: "tank8.PNG", displayWidth: 150, displayHeight: 48 },
+        { name: "E4", imageSrc: "tank2.PNG", displayWidth: 130, displayHeight: 73 },
+    ];
+
+    const tankImages = {};
+    const tankHulls = {};
+    const tankCentroids = {};
+
+    let imagesLoaded = 0;
+
+    /* =========================================================
+       凸包
+    ========================================================= */
+    function convexHull(points){
+        const pts = points.slice().sort((a,b) => a.x - b.x || a.y - b.y);
+        if(pts.length <= 1) return pts;
+
+        const cross = (o,a,b) => (a.x-o.x)*(b.y-o.y) - (a.y-o.y)*(b.x-o.x);
+        const lower=[];
+        for(const p of pts){
+            while(lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], p) <= 0) lower.pop();
+            lower.push(p);
+        }
+        const upper=[];
+        for(let i=pts.length-1;i>=0;i--){
+            const p=pts[i];
+            while(upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], p) <= 0) upper.pop();
+            upper.push(p);
+        }
+        upper.pop();
+        lower.pop();
+        return lower.concat(upper);
+    }
+
+    function simplifyHull(hull, maxPoints = 14){
+        if(hull.length <= maxPoints) return hull;
+        const result=[];
+        for(let i=0;i<maxPoints;i++){
+            const index=Math.round(i*(hull.length-1)/(maxPoints-1));
+            result.push(hull[index]);
+        }
+        return result;
+    }
+
+    function getHullFromImage(img, targetW, targetH){
+        const temp=document.createElement("canvas");
+        temp.width=img.width;
+        temp.height=img.height;
+        const tctx=temp.getContext("2d");
+        tctx.drawImage(img,0,0);
+        let data;
+        try {
+            data=tctx.getImageData(0,0,img.width,img.height).data;
+        } catch(e) {
+            return null;
+        }
+        const sx=targetW/img.width;
+        const sy=targetH/img.height;
+        const points=[];
+        let sumX=0, sumY=0, count=0;
+        const step=Math.max(1, Math.floor(Math.max(img.width,img.height)/100));
+        for(let y=0;y<img.height;y+=step){
+            for(let x=0;x<img.width;x+=step){
+                const alpha=data[(y*img.width+x)*4+3];
+                if(alpha>100){
+                    const px=(x-img.width/2)*sx;
+                    const py=(y-img.height/2)*sy;
+                    points.push({x:px,y:py});
+                    sumX+=px;
+                    sumY+=py;
+                    count++;
+                }
+            }
+        }
+        if(points.length<3) return null;
+        let hull=convexHull(points);
+        hull=simplifyHull(hull,14);
+        return { hull, centroid: { x:sumX/count, y:sumY/count } };
+    }
+
+    function createFallbackTank(w,h){
+        const c=document.createElement("canvas");
+        c.width=w;
+        c.height=h;
+        const cctx=c.getContext("2d");
+        cctx.fillStyle="#4D713A";
+        cctx.fillRect(0,h*.38,w,h*.42);
+        cctx.fillStyle="#638D49";
+        cctx.beginPath();
+        cctx.arc(w*.5,h*.37,h*.26,0,Math.PI*2);
+        cctx.fill();
+        cctx.fillStyle="#333";
+        cctx.fillRect(w*.55,h*.22,w*.38,h*.10);
+        cctx.fillStyle="#222";
+        cctx.fillRect(0,h*.73,w,h*.20);
+        return c;
+    }
+
+    tankTypes.forEach((tank,index)=>{
+        const img=new Image();
+        img.onload=()=>{
+            tankImages[index]=img;
+            const result=getHullFromImage(img, tank.displayWidth, tank.displayHeight);
+            if(result){
+                tankHulls[index]=result.hull;
+                tankCentroids[index]=result.centroid;
+            } else {
+                tankHulls[index]=null;
+                tankCentroids[index]={x:0,y:0};
+            }
+            imagesLoaded++;
+            if(imagesLoaded===tankTypes.length) init();
+        };
+        img.onerror=()=>{
+            console.warn("图片加载失败，使用占位坦克:", tank.imageSrc);
+            tankImages[index]=createFallbackTank(tank.displayWidth, tank.displayHeight);
+            tankHulls[index]=null;
+            tankCentroids[index]={x:0,y:0};
+            imagesLoaded++;
+            if(imagesLoaded===tankTypes.length) init();
+        };
+        img.src=tank.imageSrc;
+    });
+
+    /* =========================================================
+       游戏状态
+    ========================================================= */
+    let currentTank = null;
+    let gameStarted = false;
+    let paused = false;
+    let gameOver = false;
+
+    let isHolding = false;
+    let pointerMoved = false;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+
+    let cameraY = 0;
+    let targetCameraY = 0;
+
+    let currentHeight = 0;
+    let record = Number(localStorage.getItem("tankStackRecord") || 0);
+    let lastHeight = Number(localStorage.getItem("tankStackLastHeight") || 0);
+
+    let spawnTimer = null;
+    let stabilityTimer = null;
+    let waitingForNext = false;
+
+    // 更新显示
+    document.getElementById("heightDisplay").textContent = Math.floor(record);
+    document.getElementById("startRecord").textContent = Math.floor(record);
+
+    /* =========================================================
+       世界坐标 / 屏幕坐标
+    ========================================================= */
+    function screenToWorld(clientX, clientY){
+        const rect = canvas.getBoundingClientRect();
+        const sx = (clientX - rect.left) / rect.width;
+        const sy = (clientY - rect.top) / rect.height;
+        return { x: sx * WORLD_W, y: sy * VIEW_H - cameraY };
+    }
+
+    /* =========================================================
+       获取堆叠最高点
+    ========================================================= */
+    function getHighestTopY(includeCurrent = false){
+        let minY = platformY - platformH / 2;
+        const bodies = Composite.allBodies(world);
+        for(const body of bodies){
+            if(body.isStatic) continue;
+            if(body.plugin && body.plugin.isTank){
+                if(!includeCurrent && body === currentTank) continue;
+                minY = Math.min(minY, body.bounds.min.y);
+            }
+        }
+        return minY;
+    }
+
+    /* =========================================================
+       生成坦克
+    ========================================================= */
+    function spawnTank(){
+        if(!gameStarted || paused || gameOver) return;
+        waitingForNext = false;
+
+        const typeIndex = Math.floor(Math.random() * tankTypes.length);
+        const type = tankTypes[typeIndex];
+        const hull = tankHulls[typeIndex];
+        const centroid = tankCentroids[typeIndex] || { x: 0, y: 0 };
+
+        const highest = getHighestTopY(false);
+        let spawnY = highest - type.displayHeight - 150;
+        spawnY = Math.min(spawnY, platformY - 260);
+
+        const spawnX = WORLD_W / 2 + (Math.random() - .5) * WORLD_W * .45;
+
+        let body;
+        if(hull && hull.length >= 3){
+            body = Bodies.fromVertices(spawnX, spawnY, [hull], {
+                friction: .82,
+                restitution: .035,
+                density: .001,
+                sleepThreshold: 60,
+                label: "tank"
+            }, true);
+        } else {
+            body = Bodies.rectangle(spawnX, spawnY, type.displayWidth, type.displayHeight, {
+                friction: .82,
+                restitution: .035,
+                density: .001,
+                sleepThreshold: 60,
+                label: "tank"
+            });
+        }
+
+        body.plugin = {
+            isTank: true,
+            typeIdx: typeIndex,
+            displayWidth: type.displayWidth,
+            displayHeight: type.displayHeight,
+            centroidOffset: centroid,
+            dropped: false
+        };
+
+        Body.setStatic(body, true);
+        World.add(world, body);
+        currentTank = body;
+        updateCamera(true);
+        setDropEnabled(true);
+    }
+
+    /* =========================================================
+       DROP
+    ========================================================= */
+    function dropCurrentTank(){
+        if(!gameStarted || paused || gameOver || !currentTank || currentTank.plugin.dropped) return;
+
+        currentTank.plugin.dropped = true;
+        Body.setStatic(currentTank, false);
+        Body.setVelocity(currentTank, { x: 0, y: 0 });
+        Body.setAngularVelocity(currentTank, 0);
+        Body.setVelocity(currentTank, { x: 0, y: .7 });
+        currentTank.isSleeping = false;
+
+        isHolding = false;
+        pointerMoved = false;
+        setDropEnabled(false);
+
+        playDrop();
+    }
+
+    /* =========================================================
+       稳定检测 + 出界检测
+    ========================================================= */
+    Events.on(engine, "afterUpdate", () => {
+        if(!gameStarted || paused || gameOver) return;
+        if(!currentTank || !currentTank.plugin.dropped) return;
+        if(waitingForNext) return;
+
+        const speed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
+        const angular = Math.abs(currentTank.angularVelocity);
+
+        if(speed < .055 && angular < .012){
+            if(!stabilityTimer){
+                stabilityTimer = setTimeout(() => {
+                    stabilityTimer = null;
+                    if(!currentTank || gameOver || paused) return;
+
+                    const stillSpeed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
+                    const stillAngular = Math.abs(currentTank.angularVelocity);
+
+                    if(stillSpeed < .07 && stillAngular < .015){
+                        if(currentTank.position.y > platformY + 500 ||
+                           currentTank.position.x < -300 ||
+                           currentTank.position.x > WORLD_W + 300){
+                            endGame();
+                            return;
+                        }
+
+                        if(hasContact(currentTank)){
+                            lockCurrentTank();
+                        } else {
+                            endGame();
                         }
                     }
-                }
-
-                if (points.length < 3) return null;
-
-                let hull = convexHull(points);
-                if (hull.length > maxPoints) {
-                    const every = Math.ceil(hull.length / maxPoints);
-                    hull = hull.filter((_, i) => i % every === 0);
-                }
-
-                const centroid = { x: sumX / count, y: sumY / count };
-                return { hull, centroid };
+                }, 220);
             }
-
-            // 创建占位坦克（Canvas绘制）
-            function createFallbackTank(w, h) {
-                const c = document.createElement('canvas');
-                c.width = w;
-                c.height = h;
-                const ctx = c.getContext('2d');
-                ctx.fillStyle = '#4a7a3d';
-                ctx.fillRect(0, h*0.3, w, h*0.7);
-                ctx.fillStyle = '#5c8a4a';
-                ctx.beginPath();
-                ctx.arc(w*0.5, h*0.35, h*0.3, 0, Math.PI*2);
-                ctx.fill();
-                ctx.fillStyle = '#333';
-                ctx.fillRect(w*0.5, h*0.15, w*0.4, h*0.15);
-                ctx.fillStyle = '#222';
-                ctx.fillRect(0, h*0.7, w, h*0.3);
-                ctx.fillStyle = '#555';
-                for (let i=0; i<w; i+=10) {
-                    ctx.fillRect(i, h*0.7, 5, h*0.3);
-                }
-                return c;
+        } else {
+            if(stabilityTimer){
+                clearTimeout(stabilityTimer);
+                stabilityTimer = null;
             }
+        }
+    });
 
-            // ========== 加载图片 ==========
-            tankTypes.forEach((tank, idx) => {
-                const img = new Image();
-                img.src = tank.imageSrc;
-                img.onload = () => {
-                    tankImages[idx] = img;
-                    const result = getScaledHullAndCentroidFromImage(img, tank.displayWidth, tank.displayHeight);
-                    if (result) {
-                        tankHulls[idx] = result.hull;
-                        tankCentroids[idx] = result.centroid;
-                    } else {
-                        tankHulls[idx] = null;
-                        tankCentroids[idx] = { x: 0, y: 0 };
-                    }
-                    imagesLoaded++;
-                    if (imagesLoaded === tankTypes.length) initGame();
-                };
-                img.onerror = () => {
-                    console.warn(`图片 ${tank.imageSrc} 加载失败，使用占位坦克`);
-                    const fallback = createFallbackTank(tank.displayWidth, tank.displayHeight);
-                    tankImages[idx] = fallback;
-                    tankHulls[idx] = null;
-                    tankCentroids[idx] = { x: 0, y: 0 };
-                    imagesLoaded++;
-                    if (imagesLoaded === tankTypes.length) initGame();
-                };
-            });
+    function hasContact(body){
+        const bodies = Composite.allBodies(world);
+        if(Collision.collides(body, platform).collided) return true;
+        for(const other of bodies){
+            if(other === body) continue;
+            if(other.plugin?.isTank !== true) continue;
+            if(Collision.collides(body, other).collided) return true;
+        }
+        return false;
+    }
 
-            // ========== 游戏状态 ==========
-            let currentTank = null;
-            let isDragging = false;
-            let gameOver = false;
-            let currentHeight = 0;
-            let record = parseFloat(localStorage.getItem('tankStackRecord')) || 0;
-            document.getElementById('recordDisplay').textContent = Math.floor(record);
+    function lockCurrentTank(){
+        if(!currentTank || waitingForNext) return;
+        waitingForNext = true;
+        const locked = currentTank;
+        currentTank = null;
+        updateHeight();
 
-            // 获取所有已固定坦克的最高点Y（bounds.min.y）
-            function getHighestTopY() {
-                let minY = Infinity;
-                const bodies = Matter.Composite.allBodies(world);
-                for (const body of bodies) {
-                    if (body.isStatic || body === currentTank || body.plugin === undefined) continue;
-                    if (body.bounds.min.y < minY) minY = body.bounds.min.y;
-                }
-                return minY === Infinity ? platform.bounds.min.y : minY;
-            }
+        // 播放落地音效
+        playLand();
 
-            // 生成新坦克
-            function spawnTank() {
-                if (gameOver) return;
+        // 堆叠过高时固定底部坦克
+        if(currentHeight > 1200){
+            fixBottomTanks();
+        }
 
-                const typeIdx = Math.floor(Math.random() * tankTypes.length);
-                const type = tankTypes[typeIdx];
-                const img = tankImages[typeIdx];
-                const hull = tankHulls[typeIdx];
-                const centroid = tankCentroids[typeIdx] || { x: 0, y: 0 };
-
-                const highestTop = getHighestTopY();
-                const spawnY = Math.max(80, highestTop - type.displayHeight - 20);
-                const spawnX = W/2 + (Math.random() - 0.5) * W * 0.6;
-
-                let body;
-                if (hull && hull.length >= 3) {
-                    body = Bodies.fromVertices(spawnX, spawnY, [hull], {
-                        friction: 0.8,
-                        restitution: 0.05,
-                        density: 0.001,
-                    });
-                } else {
-                    body = Bodies.rectangle(spawnX, spawnY, type.displayWidth, type.displayHeight, {
-                        friction: 0.8,
-                        restitution: 0.05,
-                        density: 0.001,
-                    });
-                }
-
-                // 调整刚体位置，使物理质心对齐到像素质心
-                if (hull && hull.length >= 3) {
-                    // 凸包质心（几何中心）
-                    let cx = 0, cy = 0;
-                    for (const v of hull) { cx += v.x; cy += v.y; }
-                    cx /= hull.length;
-                    cy /= hull.length;
-                    const deltaX = centroid.x - cx;
-                    const deltaY = centroid.y - cy;
-                    Matter.Body.setPosition(body, {
-                        x: body.position.x + deltaX,
-                        y: body.position.y + deltaY
-                    });
-                } else if (centroid.x !== 0 || centroid.y !== 0) {
-                    Matter.Body.setPosition(body, {
-                        x: body.position.x + centroid.x,
-                        y: body.position.y + centroid.y
-                    });
-                }
-
-                body.plugin = {
-                    typeIdx: typeIdx,
-                    displayWidth: type.displayWidth,
-                    displayHeight: type.displayHeight,
-                    centroidOffset: centroid,
-                };
-
-                World.add(world, body);
-                currentTank = body;
-                isDragging = true;
-                body.isActive = true;
-            }
-
-            // 更新高度纪录
-            function updateHeight() {
-                if (gameOver) return;
-                const platformTop = platform.bounds.min.y;
-                let maxTop = -Infinity;
-                const bodies = Matter.Composite.allBodies(world);
-                for (const body of bodies) {
-                    if (body.isStatic || body === currentTank || body.plugin === undefined) continue;
-                    if (body.bounds.min.y > maxTop) maxTop = body.bounds.min.y;
-                }
-                if (maxTop === -Infinity) {
-                    currentHeight = 0;
-                } else {
-                    currentHeight = Math.max(0, platformTop - maxTop);
-                }
-                document.getElementById('heightDisplay').textContent = Math.floor(currentHeight);
-                if (currentHeight > record) {
-                    record = currentHeight;
-                    localStorage.setItem('tankStackRecord', record);
-                    document.getElementById('recordDisplay').textContent = Math.floor(record);
-                }
-            }
-
-            // 游戏结束
-            function endGame() {
-                if (gameOver) return;
-                gameOver = true;
-                isDragging = false;
-                document.getElementById('finalHeight').textContent = Math.floor(currentHeight);
-                document.getElementById('gameOverDiv').style.display = 'block';
-                if (currentTank) {
-                    World.remove(world, currentTank);
-                    currentTank = null;
-                }
-            }
-
-            // 重置游戏
-            function resetGame() {
-                const bodies = Matter.Composite.allBodies(world);
-                for (const body of bodies) {
-                    if (!body.isStatic) {
-                        World.remove(world, body);
-                    }
-                }
-                gameOver = false;
-                currentTank = null;
-                currentHeight = 0;
-                document.getElementById('heightDisplay').textContent = '0';
-                document.getElementById('gameOverDiv').style.display = 'none';
+        spawnTimer = setTimeout(() => {
+            spawnTimer = null;
+            if(gameStarted && !paused && !gameOver){
                 spawnTank();
             }
+        }, 420);
+    }
 
-            // 物理更新后检查坦克是否稳定并处理
-            Events.on(engine, 'afterUpdate', function() {
-                if (gameOver || !currentTank || isDragging) return;
-                const speed = Math.abs(currentTank.velocity.x) + Math.abs(currentTank.velocity.y);
-                const angularSpeed = Math.abs(currentTank.angularVelocity);
-                if (speed < 0.01 && angularSpeed < 0.01) {
-                    // 检查是否与平台或其他坦克有接触
-                    let hasContact = Matter.Collision.collides(currentTank, platform).collided;
-                    if (!hasContact) {
-                        const allBodies = Matter.Composite.allBodies(world);
-                        for (const other of allBodies) {
-                            if (other === currentTank || other.isStatic || other.plugin === undefined) continue;
-                            const c = Matter.Collision.collides(currentTank, other);
-                            if (c.collided) {
-                                hasContact = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!hasContact) {
-                        endGame();
-                    } else {
-                        currentTank.isActive = false;
-                        currentTank = null;
-                        isDragging = false;
-                        updateHeight();
-                        spawnTank();
-                    }
-                }
-            });
+    function fixBottomTanks(){
+        const tanks = Composite.allBodies(world).filter(b => b.plugin?.isTank && !b.isStatic);
+        tanks.sort((a,b) => b.position.y - a.position.y);
+        const fixCount = Math.min(2, tanks.length);
+        for(let i = 0; i < fixCount; i++){
+            Body.setStatic(tanks[i], true);
+        }
+    }
 
-            // ========== 输入处理 ==========
-            function getCanvasPos(e) {
-                const rect = canvas.getBoundingClientRect();
-                const scaleX = canvas.width / rect.width;
-                const scaleY = canvas.height / rect.height;
-                let clientX, clientY;
-                if (e.touches) {
-                    clientX = e.touches[0].clientX;
-                    clientY = e.touches[0].clientY;
-                } else {
-                    clientX = e.clientX;
-                    clientY = e.clientY;
-                }
-                return {
-                    x: (clientX - rect.left) * scaleX,
-                    y: (clientY - rect.top) * scaleY
-                };
+    /* =========================================================
+       高度
+    ========================================================= */
+    function updateHeight(){
+        const highest = getHighestTopY(false);
+        currentHeight = Math.max(0, platformY - platformH/2 - highest);
+        document.getElementById("heightDisplay").textContent = Math.floor(currentHeight);
+        if(currentHeight > record){
+            record = currentHeight;
+            localStorage.setItem("tankStackRecord", record);
+            document.getElementById("startRecord").textContent = Math.floor(record);
+        }
+    }
+
+    /* =========================================================
+       镜头
+    ========================================================= */
+    function updateCamera(immediate = false){
+        let focusY;
+        if(currentTank){
+            focusY = currentTank.position.y;
+        } else {
+            focusY = getHighestTopY(false);
+        }
+        const desired = VIEW_H * .34 - focusY;
+        targetCameraY = Math.max(0, desired);
+        if(immediate) cameraY = targetCameraY;
+    }
+
+    function updateCameraSmooth(){
+        if(!gameStarted) return;
+        updateCamera(false);
+        cameraY += (targetCameraY - cameraY) * .085;
+        if(Math.abs(targetCameraY - cameraY) < .05) cameraY = targetCameraY;
+    }
+
+    /* =========================================================
+       游戏控制
+    ========================================================= */
+    function startGame(){
+        clearTimers();
+        removeDynamicBodies();
+
+        gameStarted = true;
+        paused = false;
+        gameOver = false;
+        waitingForNext = false;
+
+        cameraY = 0;
+        targetCameraY = 0;
+        currentHeight = 0;
+
+        document.getElementById("heightDisplay").textContent = "0";
+        document.getElementById("startScreen").style.display = "none";
+        document.getElementById("pauseScreen").style.display = "none";
+        document.getElementById("gameOverScreen").style.display = "none";
+
+        hideTankPeek();
+
+        setDropEnabled(true);
+        spawnTank();
+
+        playStart();
+    }
+
+    function restartGame(){
+        startGame();
+    }
+
+    function pauseGame(){
+        if(!gameStarted || gameOver) return;
+        paused = true;
+        document.getElementById("pauseScreen").style.display = "flex";
+        setDropEnabled(false);
+    }
+
+    function resumeGame(){
+        if(!gameStarted || gameOver) return;
+        paused = false;
+        document.getElementById("pauseScreen").style.display = "none";
+        setDropEnabled(!!currentTank && !currentTank.plugin.dropped);
+    }
+
+    function endGame(){
+        if(gameOver) return;
+        gameOver = true;
+        paused = false;
+        clearTimers();
+
+        if(currentTank){
+            World.remove(world, currentTank);
+            currentTank = null;
+        }
+
+        updateHeight();
+        document.getElementById("finalHeight").textContent = Math.floor(currentHeight);
+        document.getElementById("gameOverScreen").style.display = "flex";
+        setDropEnabled(false);
+
+        showTankPeek();
+        playGameOver();
+    }
+
+    function clearTimers(){
+        if(spawnTimer){
+            clearTimeout(spawnTimer);
+            spawnTimer = null;
+        }
+        if(stabilityTimer){
+            clearTimeout(stabilityTimer);
+            stabilityTimer = null;
+        }
+    }
+
+    function removeDynamicBodies(){
+        const bodies = Composite.allBodies(world);
+        for(const body of bodies){
+            if(!body.isStatic){
+                World.remove(world, body);
             }
+        }
+        currentTank = null;
+    }
 
-            canvas.addEventListener('mousedown', () => {
-                if (gameOver || !currentTank) return;
-                isDragging = true;
-            });
-            canvas.addEventListener('mousemove', (e) => {
-                if (!isDragging || !currentTank) return;
-                const pos = getCanvasPos(e);
-                const halfW = currentTank.plugin.displayWidth / 2;
-                const newX = Math.max(halfW, Math.min(W - halfW, pos.x));
-                Matter.Body.setPosition(currentTank, { x: newX, y: currentTank.position.y });
-            });
-            canvas.addEventListener('mouseup', () => {
-                if (isDragging && currentTank) isDragging = false;
-            });
-            canvas.addEventListener('mouseleave', () => {
-                if (isDragging && currentTank) isDragging = false;
-            });
+    function setDropEnabled(enabled){
+        const btn = document.getElementById("dropBtn");
+        btn.disabled = !enabled;
+        btn.classList.toggle("disabled", !enabled);
+    }
 
-            canvas.addEventListener('touchstart', (e) => {
-                e.preventDefault();
-                if (gameOver || !currentTank) return;
-                isDragging = true;
-            });
-            canvas.addEventListener('touchmove', (e) => {
-                e.preventDefault();
-                if (!isDragging || !currentTank) return;
-                const pos = getCanvasPos(e);
-                const halfW = currentTank.plugin.displayWidth / 2;
-                const newX = Math.max(halfW, Math.min(W - halfW, pos.x));
-                Matter.Body.setPosition(currentTank, { x: newX, y: currentTank.position.y });
-            });
-            canvas.addEventListener('touchend', (e) => {
-                e.preventDefault();
-                if (isDragging && currentTank) isDragging = false;
-            });
+    /* =========================================================
+       探头与历史比较
+    ========================================================= */
+    function showTankPeek(){
+        const peek = document.getElementById("tankPeek");
+        const bubble = document.getElementById("peekBubble");
+        const textSpan = document.getElementById("peekText");
 
-            document.getElementById('resetBtn').addEventListener('click', resetGame);
+        const diff = currentHeight - lastHeight;
+        let diffText, diffClass;
 
-            // ========== 渲染 ==========
-            function render() {
-                ctx.clearRect(0, 0, W, H);
+        if(diff > 0){
+            diffText = `+${Math.floor(diff)} px`;
+            diffClass = "diff-up";
+        } else if(diff < 0){
+            diffText = `${Math.floor(diff)} px`;
+            diffClass = "diff-down";
+        } else {
+            diffText = "持平";
+            diffClass = "";
+        }
 
-                ctx.fillStyle = '#87CEEB';
-                ctx.fillRect(0, 0, W, H);
+        textSpan.textContent = diffText;
+        textSpan.className = diffClass;
 
-                // 绘制平台
-                ctx.fillStyle = '#808080';
-                ctx.fillRect(platform.bounds.min.x, platform.bounds.min.y,
-                             platform.bounds.max.x - platform.bounds.min.x,
-                             platform.bounds.max.y - platform.bounds.min.y);
+        peek.style.left = "-10px";
+        setTimeout(() => {
+            bubble.classList.add("show");
+        }, 100);
 
-                // 先绘制固定的坦克
-                const allBodies = Matter.Composite.allBodies(world);
-                for (const body of allBodies) {
-                    if (body.isStatic || body === currentTank || body.plugin === undefined) continue;
+        lastHeight = currentHeight;
+        localStorage.setItem("tankStackLastHeight", lastHeight);
+    }
+
+    function hideTankPeek(){
+        const peek = document.getElementById("tankPeek");
+        const bubble = document.getElementById("peekBubble");
+        bubble.classList.remove("show");
+        peek.style.left = "-130px";
+    }
+
+    /* =========================================================
+       输入
+    ========================================================= */
+    function pointerPosition(e){
+        const p = e.touches?.[0] || e.changedTouches?.[0] || e;
+        return screenToWorld(p.clientX, p.clientY);
+    }
+
+    function beginAim(e){
+        if(!gameStarted || paused || gameOver || !currentTank || currentTank.plugin.dropped) return;
+        const p = pointerPosition(e);
+        isHolding = true;
+        pointerMoved = false;
+        pointerStartX = p.x;
+        pointerStartY = p.y;
+        e.preventDefault();
+    }
+
+    function moveAim(e){
+        if(!isHolding || !currentTank || currentTank.plugin.dropped) return;
+        const p = pointerPosition(e);
+        if(Math.abs(p.x - pointerStartX) > 5 || Math.abs(p.y - pointerStartY) > 5){
+            pointerMoved = true;
+        }
+        const halfW = currentTank.plugin.displayWidth / 2;
+        const newX = Math.max(halfW, Math.min(WORLD_W - halfW, p.x));
+        Body.setPosition(currentTank, { x: newX, y: currentTank.position.y });
+        Body.setVelocity(currentTank, { x: 0, y: 0 });
+        e.preventDefault();
+    }
+
+    function endAim(e){
+        if(!isHolding) return;
+        if(currentTank && !currentTank.plugin.dropped && !pointerMoved){
+            Body.rotate(currentTank, Math.PI / 6);
+            playClick();
+        }
+        isHolding = false;
+        pointerMoved = false;
+        e.preventDefault();
+    }
+
+    canvas.addEventListener("pointerdown", beginAim, { passive: false });
+    canvas.addEventListener("pointermove", moveAim, { passive: false });
+    canvas.addEventListener("pointerup", endAim, { passive: false });
+    canvas.addEventListener("pointercancel", endAim, { passive: false });
+
+    document.getElementById("dropBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        dropCurrentTank();
+    });
+
+    document.getElementById("pauseBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if(paused){
+            resumeGame();
+        } else {
+            pauseGame();
+        }
+    });
+
+    document.getElementById("restartBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        restartGame();
+    });
+
+    document.getElementById("startBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        startGame();
+    });
+
+    document.getElementById("resumeBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        resumeGame();
+    });
+
+    document.getElementById("againBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        restartGame();
+    });
+
+    /* =========================================================
+       绘制
+    ========================================================= */
+    function drawPlatform(){
+        const x = 20;
+        const y = platformY - platformH / 2 + cameraY;
+        const w = WORLD_W - 40;
+        const h = platformH;
+        const sx = x * scale;
+        const yScale = window.innerHeight / VIEW_H;
+        const drawY = y * yScale;
+        const drawH = h * yScale;
+        const sw = w * scale;
+
+        ctx.save();
+        ctx.fillStyle = PLATFORM_BORDER;
+        roundRect(sx, drawY, sw, drawH, 10);
+        ctx.fill();
+        ctx.fillStyle = PLATFORM_COLOR;
+        roundRect(sx + 5, drawY + 5, sw - 10, drawH - 10, 5);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.18)";
+        roundRect(sx + 7, drawY + 7, sw - 14, Math.max(3, drawH * .20), 3);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function roundRect(x, y, w, h, r){
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+    }
+
+    function drawTank(body){
+        const plugin = body.plugin;
+        if(!plugin) return;
+        const img = tankImages[plugin.typeIdx];
+        if(!img) return;
+
+        const w = plugin.displayWidth;
+        const h = plugin.displayHeight;
+        const yScale = window.innerHeight / VIEW_H;
+        const sx = body.position.x * scale;
+        const sy = (body.position.y + cameraY) * yScale;
+        const drawW = w * scale;
+        const drawH = h * yScale;
+        const centroid = plugin.centroidOffset || { x: 0, y: 0 };
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(body.angle);
+        const offsetX = (-w / 2 - centroid.x) * scale;
+        const offsetY = (-h / 2 - centroid.y) * yScale;
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+        ctx.restore();
+    }
+
+    function render(){
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = BG;
+        ctx.fillRect(0, 0, width, height);
+
+        if(gameStarted){
+            updateCameraSmooth();
+            ctx.save();
+            drawPlatform();
+            const bodies = Composite.allBodies(world);
+            for(const body of bodies){
+                if(body.plugin?.isTank){
                     drawTank(body);
                 }
-                // 最后绘制当前坦克（最上层）
-                if (currentTank && currentTank.plugin) {
-                    drawTank(currentTank);
-                }
-
-                requestAnimationFrame(render);
             }
+            ctx.restore();
+        }
 
-            function drawTank(body) {
-                const plugin = body.plugin;
-                const img = tankImages[plugin.typeIdx];
-                if (!img) return;
+        requestAnimationFrame(render);
+    }
 
-                const angle = body.angle;
-                const cx = body.position.x;
-                const cy = body.position.y;
-                const w = plugin.displayWidth;
-                const h = plugin.displayHeight;
-                const centroidOffset = plugin.centroidOffset || { x: 0, y: 0 };
+    /* =========================================================
+       初始化
+    ========================================================= */
+    function init(){
+        Runner.run(runner, engine);
+        render();
+        setDropEnabled(false);
+    }
 
-                ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(angle);
-
-                // 绘制图片，使其中心对齐物理质心，再根据质心偏移调整
-                let drawX = -w / 2 - centroidOffset.x;
-                let drawY = -h / 2 - centroidOffset.y;
-                ctx.drawImage(img, drawX, drawY, w, h);
-                ctx.restore();
-            }
-
-            // ========== 启动游戏 ==========
-            function initGame() {
-                if (imagesLoaded < tankTypes.length) return;
-                const runner = Runner.create();
-                Runner.run(runner, engine);
-                spawnTank();
-                render();
-            }
-
-            // 如果图片已经全部加载完成，直接初始化
-            if (imagesLoaded === tankTypes.length) {
-                initGame();
-            }
-        })();
-    </script>
+})();
+</script>
 </body>
 </html>
