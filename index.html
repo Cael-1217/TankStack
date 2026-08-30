@@ -195,6 +195,11 @@
             font-size: 20px;
             font-weight: 800;
             cursor: pointer;
+            margin-bottom: 10px;
+        }
+
+        .panel button.secondary {
+            background: #aaa;
         }
 
         /* 开始层 */
@@ -243,6 +248,15 @@
             font-size: 14px;
             opacity: .7;
             margin-top: 14px;
+        }
+
+        /* 确认重置层 */
+        #confirmResetScreen {
+            display: none;
+        }
+
+        #confirmResetScreen .panel {
+            background: #fff;
         }
 
         /* 底部版本号 */
@@ -357,6 +371,12 @@
 <body>
 <div id="game">
 
+    <!-- 加载画面 -->
+    <div id="loadingScreen">
+        <div class="spinner"></div>
+        <p>加载中...</p>
+    </div>
+
     <canvas id="gameCanvas"></canvas>
 
     <div id="score">
@@ -380,14 +400,14 @@
 
     <!-- 左下角坦克探头（初始隐藏，游戏结束时出现） -->
     <div id="tankPeek" style="left: -130px;">
-        <img src="XMZ.PNG" alt="坦克探头" />
+        <img src="tank1.PNG" alt="坦克探头" />
         <div id="peekBubble">
             <span id="peekText"></span>
         </div>
     </div>
 
     <!-- 版本号 -->
-    <div id="version">v1.0.0</div>
+    <div id="version">v1.1.0</div>
 
     <!-- 开始 -->
     <div class="overlay" id="startScreen">
@@ -407,6 +427,7 @@
             <h1>游戏暂停</h1>
             <p>点击下面按钮继续</p>
             <button id="resumeBtn">继续游戏</button>
+            <button id="homeBtn" class="secondary">回到主界面</button>
         </div>
     </div>
 
@@ -419,6 +440,16 @@
             </div>
             <button id="againBtn">重新开始</button>
             <div class="small-note">点击右上角 ↻ 也可以重新开始</div>
+        </div>
+    </div>
+
+    <!-- 确认重置 -->
+    <div class="overlay" id="confirmResetScreen">
+        <div class="panel">
+            <h1>确认重置</h1>
+            <p>确定要重新开始吗？<br>当前进度将丢失</p>
+            <button id="confirmResetYes">确认</button>
+            <button id="confirmResetNo" class="secondary">取消</button>
         </div>
     </div>
 </div>
@@ -506,7 +537,8 @@
         Composite,
         Runner,
         Collision,
-        Events
+        Events,
+        Sleeping
     } = Matter;
 
     const BG = "#F79A79";
@@ -552,7 +584,7 @@
     const runner = Runner.create();
 
     const platformH = 24;
-    const platformY = 700;
+    const platformY = 600; // 上移后的平台位置
 
     const platform = Bodies.rectangle(
         WORLD_W / 2,
@@ -737,8 +769,8 @@
     let spawnTimer = null;
     let stabilityTimer = null;
     let waitingForNext = false;
+    let resetPending = false; // 防止重复重置
 
-    // 更新显示
     document.getElementById("heightDisplay").textContent = Math.floor(record);
     document.getElementById("startRecord").textContent = Math.floor(record);
 
@@ -772,7 +804,7 @@
        生成坦克
     ========================================================= */
     function spawnTank(){
-        if(!gameStarted || paused || gameOver) return;
+        if(!gameStarted || paused || gameOver || resetPending) return;
         waitingForNext = false;
 
         const typeIndex = Math.floor(Math.random() * tankTypes.length);
@@ -781,7 +813,7 @@
         const centroid = tankCentroids[typeIndex] || { x: 0, y: 0 };
 
         const highest = getHighestTopY(false);
-        let spawnY = highest - type.displayHeight - 150;
+        let spawnY = highest - type.displayHeight - 170; // 增加间隙
         spawnY = Math.min(spawnY, platformY - 260);
 
         const spawnX = WORLD_W / 2 + (Math.random() - .5) * WORLD_W * .45;
@@ -828,11 +860,23 @@
         if(!gameStarted || paused || gameOver || !currentTank || currentTank.plugin.dropped) return;
 
         currentTank.plugin.dropped = true;
+
+        // 强制唤醒，防止睡眠卡住
+        Sleeping.set(currentTank, false);
+
+        // 设置为动态
         Body.setStatic(currentTank, false);
-        Body.setVelocity(currentTank, { x: 0, y: 0 });
+
+        // 重置速度并给予明显向下初速度
+        Body.setVelocity(currentTank, { x: 0, y: 5 });
         Body.setAngularVelocity(currentTank, 0);
-        Body.setVelocity(currentTank, { x: 0, y: .7 });
-        currentTank.isSleeping = false;
+
+        // 施加向下的力，确保开始运动
+        Body.applyForce(
+            currentTank,
+            currentTank.position,
+            { x: 0, y: 0.003 * currentTank.mass }
+        );
 
         isHolding = false;
         pointerMoved = false;
@@ -847,7 +891,7 @@
     Events.on(engine, "afterUpdate", () => {
         if(!gameStarted || paused || gameOver) return;
         if(!currentTank || !currentTank.plugin.dropped) return;
-        if(waitingForNext) return;
+        if(waitingForNext || resetPending) return;
 
         const speed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
         const angular = Math.abs(currentTank.angularVelocity);
@@ -856,12 +900,13 @@
             if(!stabilityTimer){
                 stabilityTimer = setTimeout(() => {
                     stabilityTimer = null;
-                    if(!currentTank || gameOver || paused) return;
+                    if(!currentTank || gameOver || paused || resetPending) return;
 
                     const stillSpeed = Math.hypot(currentTank.velocity.x, currentTank.velocity.y);
                     const stillAngular = Math.abs(currentTank.angularVelocity);
 
                     if(stillSpeed < .07 && stillAngular < .015){
+                        // 出界检查
                         if(currentTank.position.y > platformY + 500 ||
                            currentTank.position.x < -300 ||
                            currentTank.position.x > WORLD_W + 300){
@@ -872,7 +917,12 @@
                         if(hasContact(currentTank)){
                             lockCurrentTank();
                         } else {
-                            endGame();
+                            // 如果悬空且静止，尝试微调或结束
+                            if(Math.random() < 0.5){
+                                Body.setVelocity(currentTank, { x: (Math.random()-0.5)*0.5, y: -1 });
+                            } else {
+                                endGame();
+                            }
                         }
                     }
                 }, 220);
@@ -903,17 +953,15 @@
         currentTank = null;
         updateHeight();
 
-        // 播放落地音效
         playLand();
 
-        // 堆叠过高时固定底部坦克
         if(currentHeight > 1200){
             fixBottomTanks();
         }
 
         spawnTimer = setTimeout(() => {
             spawnTimer = null;
-            if(gameStarted && !paused && !gameOver){
+            if(gameStarted && !paused && !gameOver && !resetPending){
                 spawnTank();
             }
         }, 420);
@@ -970,6 +1018,7 @@
     function startGame(){
         clearTimers();
         removeDynamicBodies();
+        resetPending = false;
 
         gameStarted = true;
         paused = false;
@@ -984,6 +1033,7 @@
         document.getElementById("startScreen").style.display = "none";
         document.getElementById("pauseScreen").style.display = "none";
         document.getElementById("gameOverScreen").style.display = "none";
+        document.getElementById("confirmResetScreen").style.display = "none";
 
         hideTankPeek();
 
@@ -994,7 +1044,27 @@
     }
 
     function restartGame(){
+        if(resetPending) return; // 防止重复
+        resetPending = true;
         startGame();
+    }
+
+    function goToMainMenu(){
+        clearTimers();
+        removeDynamicBodies();
+        gameStarted = false;
+        paused = false;
+        gameOver = false;
+        resetPending = false;
+        currentTank = null;
+        cameraY = 0;
+        targetCameraY = 0;
+
+        document.getElementById("pauseScreen").style.display = "none";
+        document.getElementById("gameOverScreen").style.display = "none";
+        document.getElementById("confirmResetScreen").style.display = "none";
+        document.getElementById("startScreen").style.display = "flex";
+        setDropEnabled(false);
     }
 
     function pauseGame(){
@@ -1162,7 +1232,19 @@
 
     document.getElementById("restartBtn").addEventListener("pointerdown", (e) => {
         e.preventDefault();
+        // 显示确认重置弹窗
+        document.getElementById("confirmResetScreen").style.display = "flex";
+    });
+
+    document.getElementById("confirmResetYes").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        document.getElementById("confirmResetScreen").style.display = "none";
         restartGame();
+    });
+
+    document.getElementById("confirmResetNo").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        document.getElementById("confirmResetScreen").style.display = "none";
     });
 
     document.getElementById("startBtn").addEventListener("pointerdown", (e) => {
@@ -1173,6 +1255,11 @@
     document.getElementById("resumeBtn").addEventListener("pointerdown", (e) => {
         e.preventDefault();
         resumeGame();
+    });
+
+    document.getElementById("homeBtn").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        goToMainMenu();
     });
 
     document.getElementById("againBtn").addEventListener("pointerdown", (e) => {
@@ -1269,6 +1356,11 @@
        初始化
     ========================================================= */
     function init(){
+        // 隐藏加载画面
+        const loading = document.getElementById("loadingScreen");
+        if (loading) {
+            loading.style.display = "none";
+        }
         Runner.run(runner, engine);
         render();
         setDropEnabled(false);
